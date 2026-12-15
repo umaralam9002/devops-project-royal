@@ -52,3 +52,83 @@ test('only .html files are served', async () => {
   const res = await fetch(`${base}/package.json`);
   assert.strictEqual(res.status, 404);
 });
+
+
+test('/visits without a database is a 503', async () => {
+  const res = await fetch(`${base}/visits`);
+  assert.strictEqual(res.status, 503);
+});
+
+test('/visits returns the count from the counter', async () => {
+  const counter = { hit: async () => 5 };
+  const s = start(
+    { port: 0, siteDir: os.tmpdir(), appEnv: 'test' },
+    counter
+  );
+
+  await once(s, 'listening');
+
+  const res = await fetch(`http://localhost:${s.address().port}/visits`);
+  const body = await res.json();
+
+  assert.strictEqual(body.visits, 5);
+  assert.strictEqual(body.served_by, os.hostname());
+
+  shutdown(s, 'test');
+  await once(s, 'close');
+});
+
+test('a database error is a 500, not a crash', async () => {
+  const counter = {
+    hit: async () => { throw new Error('gone'); }
+  };
+
+  const s = start(
+    { port: 0, siteDir: os.tmpdir(), appEnv: 'test' },
+    counter
+  );
+
+  await once(s, 'listening');
+
+  const res = await fetch(`http://localhost:${s.address().port}/visits`);
+  assert.strictEqual(res.status, 500);
+
+  shutdown(s, 'test');
+  await once(s, 'close');
+});
+
+test('shutdown closes the database counter pool when provided', () => {
+  const { shutdown: closeServer } = require('../tools/server');
+  let closed = false;
+  let ended = false;
+  const fakeServer = { close: (cb) => { closed = true; cb(); } };
+  closeServer(fakeServer, 'SIGTERM', { end: () => { ended = true; } });
+  assert.strictEqual(closed, true);
+  assert.strictEqual(ended, true);
+});
+
+test('server entrypoint exits 1 when DB_URL is unreachable', () => {
+  const { spawnSync } = require('node:child_process');
+  const res = spawnSync(process.execPath, [require.resolve('../tools/server.js')], {
+    env: { ...process.env, PORT: '0', DB_URL: 'postgres://site:x@127.0.0.1:1/site' },
+    encoding: 'utf8',
+  });
+  assert.strictEqual(res.status, 1);
+  assert.match(res.stderr, /cannot reach the database/);
+});
+
+test('server entrypoint starts without DB_URL and stops on SIGTERM', async () => {
+  const { spawn } = require('node:child_process');
+  const env = { ...process.env, PORT: '0' };
+  delete env.DB_URL;
+  const child = spawn(process.execPath, [require.resolve('../tools/server.js')], { env });
+  await new Promise((resolve, reject) => {
+    child.stdout.on('data', (chunk) => {
+      if (String(chunk).includes('"listening"')) resolve();
+    });
+    child.on('error', reject);
+  });
+  child.kill('SIGTERM');
+  const [code] = await once(child, 'exit');
+  assert.strictEqual(code, 0);
+});

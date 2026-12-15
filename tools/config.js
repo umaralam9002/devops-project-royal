@@ -1,4 +1,3 @@
-// tools/config.js — every setting comes from the environment (factor III).
 
 function loadConfig(env = process.env) {
   const port = Number(env.PORT ?? 3000);
@@ -13,7 +12,9 @@ function loadConfig(env = process.env) {
     port,
     siteDir: env.SITE_DIR || 'out',
     appEnv: env.APP_ENV || 'development',
+    dbUrl: env.DB_URL || null,
   };
 }
 
 module.exports = { loadConfig };
+
