@@ -163,3 +163,44 @@ if (require.main === module) {
   });
 }
 
+// Run only when started directly
+if (require.main === module) {
+  let config;
+
+  try {
+    config = loadConfig();
+  } catch (err) {
+    console.error(err.message);
+    process.exit(1);
+  }
+
+  let counter = null;
+
+  if (config.dbUrl) {
+    const { Pool } = require('pg');
+    const pool = new Pool({ connectionString: config.dbUrl });
+
+    // Without this handler, losing an idle connection crashes the process.
+    // The pool opens a new connection on the next query, so only log it.
+    pool.on('error', (err) => log({
+      msg: 'database connection lost', error: err.message
+    }));
+
+    counter = visitCounter(pool);
+  }
+
+  // Initialize database before starting server
+  Promise.resolve(counter && counter.init()).then(() => {
+    const server = start(config, counter);
+
+    process.on('SIGTERM', () => shutdown(server, 'SIGTERM', counter));
+    process.on('SIGINT', () => shutdown(server, 'SIGINT', counter));
+  }, (err) => {
+    const why = err.errors
+      ? err.errors.map((e) => e.message).join('; ')
+      : err.message;
+
+    log({ msg: 'database initialization failed', error: why });
+    process.exit(1);
+  });
+}
