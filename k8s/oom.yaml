@@ -1,0 +1,18 @@
+# k8s/oom.yaml — PROVIDED for Lab 11. A Pod that leaks 10 MB ten times a second
+# and has a 128 MiB memory limit. It cannot win.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: oom
+spec:
+  restartPolicy: Never
+  containers:
+    - name: leak
+      image: devops-site:1.3.1
+      command:
+        - node
+        - -e
+        - const a = []; setInterval(() => a.push(Buffer.alloc(1e7, 1)), 100)
+      resources:
+        requests: { memory: 64Mi }
+        limits: { memory: 128Mi }
