@@ -68,7 +68,10 @@ function createServer(config, counter) {
         const links = pages.map(
           (p) => `<p><a href="/${p}">${p}</a></p>`
         );
-        sendHtml(res, links.join('\n'));
+        const bannerHtml = config.banner
+          ? `<p><strong>${escapeHtml(config.banner)}</strong></p>\n`
+          : '';
+        sendHtml(res, bannerHtml + links.join('\n'));
       });
       return;
     }
@@ -92,6 +95,13 @@ function createServer(config, counter) {
 function sendJson(res, status, body) {
   res.writeHead(status, { 'content-type': 'application/json' });
   res.end(JSON.stringify(body));
+}
+
+// Escape HTML special characters
+function escapeHtml(text) {
+  return String(text)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;");
 }
 
 // Send HTML response

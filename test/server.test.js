@@ -132,3 +132,26 @@ test('server entrypoint starts without DB_URL and stops on SIGTERM', async () =>
   const [code] = await once(child, 'exit');
   assert.strictEqual(code, 0);
 });
+
+test('home page renders escaped BANNER when set', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'banner-'));
+  fs.writeFileSync(path.join(dir, 'hello.html'), '<h1>Hello</h1>');
+  const srv = start({
+    port: 0,
+    siteDir: dir,
+    appEnv: 'test',
+    banner: 'A & B <script>'
+  });
+  await once(srv, 'listening');
+  const url = `http://localhost:${srv.address().port}/`;
+  try {
+    const res = await fetch(url);
+    const body = await res.text();
+    assert.ok(body.includes('<p><strong>A &amp; B &lt;script></strong></p>'));
+    assert.ok(!body.includes('<script>'));
+  } finally {
+    shutdown(srv, 'test');
+    await once(srv, 'close');
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
