@@ -45,7 +45,9 @@ function createServer(config, counter) {
     // Visit counter endpoint
     if (pathname === '/visits') {
       if (!counter) {
-        return sendJson(res, 503, { error: 'no database configured' });
+        return sendJson(res, 503, {
+          error: 'no database configured'
+        });
       }
 
       counter.hit().then(
@@ -54,8 +56,13 @@ function createServer(config, counter) {
           served_by: os.hostname()
         }),
         (err) => {
-          log({ msg: 'database error', error: err.message });
-          sendJson(res, 500, { error: 'database unavailable' });
+          log({
+            msg: 'database error',
+            error: err.message
+          });
+          sendJson(res, 500, {
+            error: 'database unavailable'
+          });
         }
       );
       return;
@@ -64,10 +71,14 @@ function createServer(config, counter) {
     // Home page
     if (pathname === '/') {
       fs.readdir(config.siteDir, (err, names) => {
-        const pages = (names || []).filter((n) => n.endsWith('.html'));
+        const pages = (names || []).filter(
+          (n) => n.endsWith('.html')
+        );
+
         const links = pages.map(
           (p) => `<p><a href="/${p}">${p}</a></p>`
         );
+
         sendHtml(res, links.join('\n'));
       });
       return;
@@ -78,7 +89,9 @@ function createServer(config, counter) {
 
     fs.readFile(path.join(config.siteDir, name), (err, body) => {
       if (err || !name.endsWith('.html')) {
-        res.writeHead(404, { 'content-type': 'text/plain' });
+        res.writeHead(404, {
+          'content-type': 'text/plain'
+        });
         res.end('not found\n');
         return;
       }
@@ -90,7 +103,9 @@ function createServer(config, counter) {
 
 // Send JSON response
 function sendJson(res, status, body) {
-  res.writeHead(status, { 'content-type': 'application/json' });
+  res.writeHead(status, {
+    'content-type': 'application/json'
+  });
   res.end(JSON.stringify(body));
 }
 
@@ -118,14 +133,23 @@ function start(config, counter) {
 
 // Graceful shutdown
 function shutdown(server, signal, counter) {
-  log({ msg: 'shutting down', signal });
+  log({
+    msg: 'shutting down',
+    signal
+  });
+
   server.close(() => {
     log({ msg: 'stopped' });
+
     if (counter) counter.end();
   });
 }
 
-module.exports = { createServer, start, shutdown };
+module.exports = {
+  createServer,
+  start,
+  shutdown
+};
 
 // Run only when started directly
 if (require.main === module) {
@@ -142,17 +166,31 @@ if (require.main === module) {
 
   if (config.dbUrl) {
     const { Pool } = require('pg');
-    counter = visitCounter(new Pool({
+
+    const pool = new Pool({
       connectionString: config.dbUrl
+    });
+
+    // Handle unexpected idle database connection errors
+    pool.on('error', (err) => log({
+      msg: 'database connection lost',
+      error: err.message
     }));
+
+    counter = visitCounter(pool);
   }
 
   // Initialize database before starting server
   Promise.resolve(counter && counter.init()).then(() => {
     const server = start(config, counter);
 
-    process.on('SIGTERM', () => shutdown(server, 'SIGTERM', counter));
-    process.on('SIGINT', () => shutdown(server, 'SIGINT', counter));
+    process.on('SIGTERM', () => {
+      shutdown(server, 'SIGTERM', counter);
+    });
+
+    process.on('SIGINT', () => {
+      shutdown(server, 'SIGINT', counter);
+    });
   }, (err) => {
     const why = err.errors
       ? err.errors.map((e) => e.message).join(', ')
@@ -162,4 +200,3 @@ if (require.main === module) {
     process.exit(1);
   });
 }
-
