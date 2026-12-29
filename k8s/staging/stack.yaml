@@ -1,0 +1,105 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: staging
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: site-config
+  namespace: staging
+data:
+  APP_ENV: staging
+  BANNER: "Staging environment - preview only"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: site-db
+  namespace: staging
+type: Opaque
+stringData:
+  POSTGRES_DB: site_staging
+  POSTGRES_USER: site_staging
+  POSTGRES_PASSWORD: staging-password
+  DATABASE_URL: postgres://site_staging:staging-password@db.staging.svc.cluster.local:5432/site_staging
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: db
+  namespace: staging
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: db
+  template:
+    metadata:
+      labels:
+        app: db
+    spec:
+      containers:
+        - name: db
+          image: postgres:18-alpine
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 5432
+          envFrom:
+            - secretRef:
+                name: site-db
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+  namespace: staging
+spec:
+  selector:
+    app: db
+  ports:
+    - port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: site
+  namespace: staging
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: site
+  template:
+    metadata:
+      labels:
+        app: site
+    spec:
+      containers:
+        - name: site
+          image: devops-site:1.4.0
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 3000
+          envFrom:
+            - configMapRef:
+                name: site-config
+          env:
+            - name: DB_URL
+              valueFrom:
+                secretKeyRef:
+                  name: site-db
+                  key: DATABASE_URL
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: site
+  namespace: staging
+spec:
+  selector:
+    app: site
+  ports:
+    - port: 80
+      targetPort: 3000
